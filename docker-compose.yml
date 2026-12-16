@@ -18,6 +18,11 @@ services:
       edge:
         aliases:
           - cds
+networks:
+  edge:
+    external: true
+    name: edge
+
 
 volumes:
   disc-detect-data:

@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-USER_AGENT = "DiscDetect/1.0 (local PD-F1009 catalog)"
+USER_AGENT = "DiscDetect/1.0 +https://github.com/local/disc-detect"
 API = "https://api.discogs.com"
 
 _DISAMBIG = re.compile(r"\s*\(\d+\)")
@@ -23,8 +23,34 @@ class DiscogsError(RuntimeError):
     pass
 
 
-def _token() -> str | None:
-    return os.environ.get("DISCOGS_TOKEN") or os.environ.get("DISCOGS_USER_TOKEN") or None
+def _env_token() -> str | None:
+    return (
+        os.environ.get("DISCOGS_TOKEN")
+        or os.environ.get("DISCOGS_USER_TOKEN")
+        or None
+    )
+
+
+def auth_headers(token: str | None = None) -> dict[str, str]:
+    """Build Discogs request headers. Auth is required by the API."""
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json",
+    }
+    tok = (token or "").strip() or (_env_token() or "").strip()
+    key = (os.environ.get("DISCOGS_KEY") or "").strip()
+    secret = (os.environ.get("DISCOGS_SECRET") or "").strip()
+    if tok:
+        headers["Authorization"] = f"Discogs token={tok}"
+    elif key and secret:
+        headers["Authorization"] = f"Discogs key={key}, secret={secret}"
+    else:
+        raise DiscogsError(
+            "Discogs authentication required. Create a personal access token at "
+            "https://www.discogs.com/settings/developers and set DISCOGS_TOKEN "
+            "(or save it under Discogs settings in the app)."
+        )
+    return headers
 
 
 def clean_name(name: str) -> str:
@@ -146,18 +172,25 @@ def primary_image_url(release: dict) -> str | None:
     return None
 
 
-def fetch_release(release_id: int, *, client: httpx.Client | None = None) -> dict:
+def fetch_release(
+    release_id: int,
+    *,
+    client: httpx.Client | None = None,
+    token: str | None = None,
+) -> dict:
     if release_id < 1:
         raise DiscogsError("Discogs release id must be a positive integer")
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-    auth = _token()
-    if auth:
-        headers["Authorization"] = f"Discogs token={auth}"
+    headers = auth_headers(token)
     url = f"{API}/releases/{release_id}"
     owns_client = client is None
     http = client or httpx.Client(timeout=60.0)
     try:
         response = http.get(url, headers=headers)
+        if response.status_code == 401:
+            raise DiscogsError(
+                "Discogs authentication failed (401). Check DISCOGS_TOKEN at "
+                "https://www.discogs.com/settings/developers"
+            )
         if response.status_code == 404:
             raise DiscogsError(f"Discogs release {release_id} was not found")
         if response.status_code == 429:
@@ -174,8 +207,16 @@ def fetch_release(release_id: int, *, client: httpx.Client | None = None) -> dic
             http.close()
 
 
-def download_jpeg(url: str, *, client: httpx.Client | None = None) -> bytes | None:
-    headers = {"User-Agent": USER_AGENT}
+def download_jpeg(
+    url: str,
+    *,
+    client: httpx.Client | None = None,
+    token: str | None = None,
+) -> bytes | None:
+    try:
+        headers = auth_headers(token)
+    except DiscogsError:
+        headers = {"User-Agent": USER_AGENT}
     owns_client = client is None
     http = client or httpx.Client(timeout=60.0, follow_redirects=True)
     try:
@@ -202,6 +243,7 @@ def apply_release_to_album(
     *,
     client: httpx.Client | None = None,
     fetch_cover: bool = True,
+    token: str | None = None,
 ) -> dict[str, Any]:
     """Replace album metadata, discs, tracks, and optionally cover from Discogs.
 
@@ -214,7 +256,7 @@ def apply_release_to_album(
     if not album:
         raise DiscogsError("Album not found")
 
-    release = fetch_release(release_id, client=client)
+    release = fetch_release(release_id, client=client, token=token)
     artist = cd_artist(release) or "Unknown Artist"
     title = (release.get("title") or "").strip() or "Unknown Album"
     tracks = release_tracks(release)
@@ -245,7 +287,7 @@ def apply_release_to_album(
     if fetch_cover:
         image_url = primary_image_url(release)
         if image_url:
-            cover_bytes = download_jpeg(image_url, client=client)
+            cover_bytes = download_jpeg(image_url, client=client, token=token)
             if cover_bytes:
                 cover_path = f"discogs:{release_id}"
 

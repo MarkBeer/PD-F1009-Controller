@@ -11,7 +11,13 @@ services:
     environment:
       DISC_DETECT_DB: /data/catalog.sqlite
       DISC_DETECT_WEB_DIST: /srv/app/web/dist
+      # Optional: personal access token from https://www.discogs.com/settings/developers
+      DISCOGS_TOKEN: ${DISCOGS_TOKEN:-}
     restart: unless-stopped
+    networks:
+      edge:
+        aliases:
+          - cds
 
 volumes:
   disc-detect-data:

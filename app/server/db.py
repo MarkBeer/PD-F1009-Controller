@@ -74,6 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_albums_title ON albums(title);
 """
 
 SETTING_ARDUINO_BASE_URL = "arduino_base_url"
+SETTING_DISCOGS_TOKEN = "discogs_token"
 
 
 def connect(db_path: Path | str = DEFAULT_DB_PATH) -> sqlite3.Connection:

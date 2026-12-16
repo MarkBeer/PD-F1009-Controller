@@ -4,6 +4,7 @@ Two pieces live in this repo:
 
 - **[`indexer/`](indexer/)** — crop a photo of CD jewel cases, reverse-image-search the covers, and export a Discogs track CSV (`python -m indexer`)
 - **[`app/`](app/)** — React + FastAPI catalog for loading those discs into a Pioneer PD-F1009 and playing them
+- **[`pd-f1009_controller/`](pd-f1009_controller/)** — ESP32 firmware: Wi‑Fi REST → Pioneer IR codes for the changer
 
 ## Quick start
 

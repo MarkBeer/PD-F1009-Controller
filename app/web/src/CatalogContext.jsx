@@ -91,10 +91,15 @@ export function CatalogProvider({ children }) {
   )
 
   const syncFromDiscogs = useCallback(
-    async (albumId, { releaseId, fetchCover = true } = {}) => {
+    async (
+      albumId,
+      { releaseId, fetchCover = true, token, saveToken = false } = {},
+    ) => {
       const result = await api.syncAlbumFromDiscogs(albumId, {
         releaseId,
         fetchCover,
+        token,
+        saveToken,
       })
       setCoverBust((prev) => ({ ...prev, [albumId]: Date.now() }))
       await refresh()

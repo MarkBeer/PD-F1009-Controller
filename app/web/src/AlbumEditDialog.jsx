@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import CoverImage from './CoverImage'
+import { fetchDiscogsSettings } from './api'
 
 export default function AlbumEditDialog({
   album,
@@ -14,6 +15,8 @@ export default function AlbumEditDialog({
     album.discogs_release_id != null ? String(album.discogs_release_id) : '',
   )
   const [fetchFromDiscogs, setFetchFromDiscogs] = useState(false)
+  const [discogsToken, setDiscogsToken] = useState('')
+  const [discogsEnvConfigured, setDiscogsEnvConfigured] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
@@ -33,6 +36,25 @@ export default function AlbumEditDialog({
       if (preview) URL.revokeObjectURL(preview)
     }
   }, [preview])
+
+  useEffect(() => {
+    let cancelled = false
+    fetchDiscogsSettings()
+      .then((settings) => {
+        if (cancelled) return
+        setDiscogsToken(settings.token || '')
+        setDiscogsEnvConfigured(Boolean(settings.env_configured))
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDiscogsToken('')
+          setDiscogsEnvConfigured(false)
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function pickFile(e) {
     const next = e.target.files?.[0] || null
@@ -63,7 +85,17 @@ export default function AlbumEditDialog({
         if (!onSyncDiscogs) {
           throw new Error('Discogs sync is unavailable')
         }
-        await onSyncDiscogs(album.id, { releaseId })
+        const token = discogsToken.trim()
+        if (!token && !discogsEnvConfigured) {
+          throw new Error(
+            'Discogs token required. Create one at discogs.com/settings/developers',
+          )
+        }
+        await onSyncDiscogs(album.id, {
+          releaseId,
+          token: token || undefined,
+          saveToken: Boolean(token),
+        })
         if (file) {
           await onUploadCover(album.id, file)
         }
@@ -186,10 +218,31 @@ export default function AlbumEditDialog({
             </span>
           </label>
           {fetchFromDiscogs ? (
-            <p className="muted small">
-              Replaces this album’s metadata and tracks from the release ID.
-              Slot assignments are kept when disc numbers still match.
-            </p>
+            <>
+              <p className="muted small">
+                Replaces this album’s metadata and tracks from the release ID.
+                Slot assignments are kept when disc numbers still match.
+              </p>
+              <label>
+                Discogs personal access token
+                <input
+                  type="password"
+                  value={discogsToken}
+                  onChange={(e) => setDiscogsToken(e.target.value)}
+                  disabled={busy}
+                  autoComplete="off"
+                  placeholder={
+                    discogsEnvConfigured
+                      ? 'Using DISCOGS_TOKEN from environment'
+                      : 'Required — from discogs.com/settings/developers'
+                  }
+                />
+              </label>
+              <p className="muted small">
+                Discogs now requires authentication. Generate a token under
+                Developer settings; it is saved for later fetches.
+              </p>
+            </>
           ) : null}
 
           {error ? <div className="form-error">{error}</div> : null}

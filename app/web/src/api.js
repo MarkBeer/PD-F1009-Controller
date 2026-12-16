@@ -46,12 +46,27 @@ export function updateAlbum(id, fields) {
   })
 }
 
-export function syncAlbumFromDiscogs(id, { releaseId, fetchCover = true } = {}) {
-  const body = { fetch_cover: fetchCover }
+export function syncAlbumFromDiscogs(
+  id,
+  { releaseId, fetchCover = true, token, saveToken = false } = {},
+) {
+  const body = { fetch_cover: fetchCover, save_token: saveToken }
   if (releaseId != null) body.release_id = releaseId
+  if (token != null) body.token = token
   return request(`/api/albums/${id}/discogs-sync`, {
     method: 'POST',
     body: JSON.stringify(body),
+  })
+}
+
+export function fetchDiscogsSettings() {
+  return request('/api/settings/discogs')
+}
+
+export function saveDiscogsSettings(token) {
+  return request('/api/settings/discogs', {
+    method: 'PUT',
+    body: JSON.stringify({ token }),
   })
 }
 

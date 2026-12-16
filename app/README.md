@@ -33,7 +33,7 @@ Open http://127.0.0.1:5173
 - **Load** — upload CSV, set Arduino URL, assign discs to slots 1–300 (or 0 for single loader)
 - **Play** — search loaded discs, play disc/track, Pause / Stop / Prev / Next
 
-On **Edit album**, tick **Fetch artist, album, track list, and cover from Discogs** to replace metadata from a Discogs release ID (`POST /api/albums/{id}/discogs-sync`). No account required; optional `DISCOGS_TOKEN` raises the rate limit. Slot assignments are kept when disc numbers still match.
+On **Edit album**, tick **Fetch artist, album, track list, and cover from Discogs** to replace metadata from a Discogs release ID (`POST /api/albums/{id}/discogs-sync`). Discogs **requires** a personal access token — create one at [Developer settings](https://www.discogs.com/settings/developers), then either paste it in the edit dialog (saved in app settings) or set `DISCOGS_TOKEN` in the environment / Compose file. Slot assignments are kept when disc numbers still match.
 
 ## Docker
 
@@ -59,7 +59,7 @@ docker run --rm -p 8000:8000 -v disc-detect-data:/data -v "$PWD/crops:/crops:ro"
 
 ## Arduino REST contract
 
-Set the base URL on the Load page (example `http://192.168.1.50`, no trailing slash). The app calls:
+Firmware for an ESP32 IR bridge lives in [`pd-f1009_controller/`](../pd-f1009_controller/). Set the base URL on the Load page (example `http://192.168.1.50`, no trailing slash). The app calls:
 
 | Method | Path | Body | Purpose |
 | --- | --- | --- | --- |

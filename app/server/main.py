@@ -22,6 +22,7 @@ from .db import (
     DEFAULT_DB_PATH,
     REPO_ROOT,
     SETTING_ARDUINO_BASE_URL,
+    SETTING_DISCOGS_TOKEN,
     SLOT_MAX,
     SLOT_MIN,
     connect,
@@ -75,6 +76,12 @@ class AlbumUpdate(BaseModel):
 class DiscogsSyncRequest(BaseModel):
     release_id: int | None = Field(default=None, ge=1)
     fetch_cover: bool = True
+    token: str | None = None
+    save_token: bool = False
+
+
+class DiscogsSettings(BaseModel):
+    token: str = ""
 
 
 def create_app(
@@ -193,6 +200,37 @@ def create_app(
             return transport().health_check()
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.get("/api/settings/discogs")
+    def get_discogs_settings() -> dict:
+        stored = get_setting(db(), SETTING_DISCOGS_TOKEN, "")
+        env_set = bool(
+            (os.environ.get("DISCOGS_TOKEN") or os.environ.get("DISCOGS_USER_TOKEN") or "").strip()
+            or (
+                (os.environ.get("DISCOGS_KEY") or "").strip()
+                and (os.environ.get("DISCOGS_SECRET") or "").strip()
+            )
+        )
+        return {
+            "token": stored,
+            "configured": bool(stored.strip()) or env_set,
+            "env_configured": env_set,
+        }
+
+    @app.put("/api/settings/discogs")
+    def put_discogs_settings(body: DiscogsSettings) -> dict:
+        token = (body.token or "").strip()
+        set_setting(db(), SETTING_DISCOGS_TOKEN, token)
+        return {
+            "token": token,
+            "configured": bool(token)
+            or bool(
+                (os.environ.get("DISCOGS_TOKEN") or os.environ.get("DISCOGS_USER_TOKEN") or "").strip()
+            ),
+            "env_configured": bool(
+                (os.environ.get("DISCOGS_TOKEN") or os.environ.get("DISCOGS_USER_TOKEN") or "").strip()
+            ),
+        }
 
     @app.post("/api/catalog/import")
     async def import_catalog_csv(
@@ -409,12 +447,20 @@ def create_app(
                 detail="Discogs release id is required",
             )
 
+        token = (body.token or "").strip() or None
+        if body.save_token and token:
+            set_setting(db(), SETTING_DISCOGS_TOKEN, token)
+        if not token:
+            stored = get_setting(db(), SETTING_DISCOGS_TOKEN, "").strip()
+            token = stored or None
+
         try:
             sync = apply_release_to_album(
                 db(),
                 album_id,
                 int(release_id),
                 fetch_cover=body.fetch_cover,
+                token=token,
             )
         except DiscogsError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
